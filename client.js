@@ -718,13 +718,15 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
           .then(response => (response.ok ? response.json() : null))
           .then(payload => {
             if (payload === null || typeof payload !== 'object') return
-            if (payload.available === true
-              && typeof payload.latest === 'string'
-              && typeof payload.url === 'string') {
-              setUpdate({ latest: payload.latest, url: payload.url })
-            } else {
-              setUpdate(null)
-            }
+            const current = typeof payload.current === 'string' ? payload.current : null
+            const latest = typeof payload.latest === 'string' ? payload.latest : null
+            const available = payload.available === true
+              && current !== null
+              && latest !== null
+              && current !== latest
+              && typeof payload.url === 'string'
+            if (available) setUpdate({ latest, url: payload.url })
+            else setUpdate(null)
           })
           .catch(() => {})
       }, [])

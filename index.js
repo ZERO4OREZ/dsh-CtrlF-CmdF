@@ -251,8 +251,9 @@ function isVisibleHit(hit) {
  * @returns {Promise<Response>}
  */
 async function applyUpdate(ctx, cache) {
-  if (PLUGIN_VERSION === null || cache.latest === null
-    || compareVersions(cache.latest, PLUGIN_VERSION) <= 0) {
+  const current = installedVersion()
+  if (current === null || cache.latest === null
+    || compareVersions(cache.latest, current) <= 0) {
     return json(200, { updated: false, reason: 'up-to-date' })
   }
   if (!existsSync(join(PACKAGE_DIR, '.git'))) {
@@ -263,8 +264,8 @@ async function applyUpdate(ctx, cache) {
   } catch {
     return json(502, { updated: false, reason: 'git-failed' })
   }
-  const version = readVersion() ?? PLUGIN_VERSION
-  if (compareVersions(version, PLUGIN_VERSION) <= 0) {
+  const version = readVersion() ?? current
+  if (compareVersions(version, current) <= 0) {
     return json(200, { updated: false, reason: 'up-to-date' })
   }
   const hmr = ctx.get('hmr')
@@ -296,6 +297,16 @@ function gitPull() {
       else resolve()
     })
   })
+}
+
+/**
+ * Current disk version, falling back to the version captured at module load.
+ * Reading on every check keeps a stale Host module from reporting an update
+ * against a package.json that has already been updated on disk.
+ * @returns {string | null}
+ */
+function installedVersion() {
+  return readVersion() ?? PLUGIN_VERSION
 }
 
 /**
@@ -353,7 +364,7 @@ async function updateResponse(cache) {
  * @returns {{ current: string | null, latest: string | null, available: boolean, url: string | null }}
  */
 function updatePayload(cache) {
-  const current = PLUGIN_VERSION
+  const current = installedVersion()
   const latest = cache.latest
   const available = current !== null
     && latest !== null
