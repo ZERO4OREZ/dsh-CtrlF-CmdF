@@ -17,6 +17,10 @@ const DEFAULT_LIMIT = 30
 const MAX_LIMIT = 60
 /** Bound provider pages used to refill after shadowed hits are dropped. */
 const MAX_PAGES = 3
+/** Background warm-up delay so activation does not compete with app startup. */
+const WARM_DELAY_MS = 1500
+/** A benign query: the provider opens and reconciles its index before ranking. */
+const WARM_QUERY = 'conversation'
 const SKIP_EVENT_TYPES = new Set(['system/message'])
 
 /**
@@ -30,6 +34,42 @@ export function apply(ctx) {
     requestBody: 'buffered',
     fetch: request => searchResponse(ctx, request),
   })
+  // Open and reconcile the isolated index before the first find bar use.
+  // Failures are silent: the next explicit search retries the observation.
+  ctx.effect(() => {
+    const controller = new AbortController()
+    const timer = setTimeout(() => { void warmIndex(ctx, controller.signal) }, WARM_DELAY_MS)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, 'conversation-find: index warm-up')
+}
+
+/**
+ * Trigger the provider's first-search reconciliation without a client request.
+ * @param {any} ctx
+ * @param {AbortSignal} signal
+ * @returns {Promise<void>}
+ */
+async function warmIndex(ctx, signal) {
+  const sessionQuery = ctx.get('sessionQuery')
+  if (sessionQuery === undefined) return
+  try {
+    const sessions = await sessionQuery.listSessions(signal)
+    for (const record of sessions.slice(0, 3)) {
+      try {
+        await sessionQuery.searchEvents({
+          sessionId: record.header.id,
+          query: WARM_QUERY,
+          limit: 1,
+        }, { signal })
+        return
+      } catch {
+        if (signal.aborted) return
+      }
+    }
+  } catch {}
 }
 
 /**

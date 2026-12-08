@@ -1,3 +1,18 @@
 - insert:
-    - id: conversation-find
-      name: '@local/conversation-find'
+    - id: conversation-find-group
+      name: cordis:group
+      group: true
+      isolate:
+        sessionQuery: true
+      config:
+        # The base profile keeps its shared Session index closed (openAt: never).
+        # This plugin owns a lazy in-memory index instead: no profile edits,
+        # no global search change, and no index file on disk. It is rebuilt for
+        # each process, in the background from the plugin's own Host half.
+        - id: conversation-find-query
+          name: '@deepseek-ai/dsh-session-query-sqlite'
+          config:
+            path: ':memory:'
+            openAt: first-search
+        - id: conversation-find
+          name: '@local/conversation-find'

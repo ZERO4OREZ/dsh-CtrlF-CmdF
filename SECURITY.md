@@ -20,6 +20,10 @@ extension.
   the filesystem, and it runs no shell commands or subprocesses.
 - The plugin makes no external network requests. The browser calls only the
   document-relative local route, and the README contains no remote assets.
+- The full-text index is in memory (`:memory:`); the plugin writes no index
+  file and leaves the profile's shared Session index untouched. It mounts an
+  isolated `@deepseek-ai/dsh-session-query-sqlite` provider in its own group
+  and warms it after activation.
 - The plugin does not collect telemetry, log queries, or send search terms
   anywhere.
 - Recent queries are kept in this browser's `localStorage` under
@@ -29,8 +33,9 @@ extension.
 
 ## Residual considerations
 
-- Search snippets describe conversation content. Treat the local browser
-  profile and `localStorage` as sensitive on shared machines.
+- Search snippets and the in-memory index describe conversation content.
+  Treat the local browser profile and `localStorage` as sensitive on shared
+  machines.
 - Jumping to a result relies on Chat's stable `data-chat-node-key` DOM anchors
   and the Session Controller's `loadThrough(seq)` API. A future DSH change to
   those interfaces is a functional compatibility risk, not an authorization

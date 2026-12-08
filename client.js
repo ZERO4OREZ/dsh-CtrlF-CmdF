@@ -12,10 +12,12 @@ window.__ModuleLoader__.load({
     const NODE_TEXT_LIMIT = 6000
     const IS_MAC = /mac/i.test(navigator.platform)
     /** Document-relative exact route registered by this bundle's Host half. */
+    const REPOSITORY_URL = 'https://github.com/ZERO4OREZ/dsh-CtrlF-CmdF'
+    const REPOSITORY_LABEL = 'ZERO4OREZ/dsh-CtrlF-CmdF'
     const HOST_SEARCH_ROUTE = 'api/conversationFind.search'
     const HOST_SEARCH_LIMIT = 40
     const HOST_SEARCH_DEBOUNCE_MS = 180
-    const HOST_SEARCH_TIMEOUT_MS = 12000
+    const HOST_SEARCH_TIMEOUT_MS = 180000
 /** Bound a single history jump so the panel cannot stay in 'loading'. */
 const HISTORY_LOAD_TIMEOUT_MS = 20000
     const EMPTY_ITEMS = []
@@ -106,6 +108,9 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
 .dshcf-foot{display:flex;align-items:center;gap:10px;padding:6px 12px;border-top:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);font-size:10px;line-height:16px}
 .dshcf-foot .dshcf-spacer{flex:1}
 .dshcf-kbd{display:inline-flex;align-items:center;padding:0 4px;margin-right:3px;border:1px solid var(--dsw-alias-border-l1);border-radius:4px;color:var(--dsw-alias-label-secondary);font-size:10px;line-height:14px}
+.dshcf-repo{padding:1px 2px;border-radius:3px;color:var(--dsw-alias-label-secondary);font-size:10px;line-height:15px;text-decoration:none;white-space:nowrap}
+@media (hover:hover){.dshcf-repo:hover{color:var(--dsw-alias-label-primary);text-decoration:underline}}
+.dshcf-repo:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .dshcf-status{padding:5px 12px 0;color:var(--dsw-alias-label-secondary);font-size:10px;line-height:15px;overflow-wrap:anywhere}
 .dshcf-status-warn{color:var(--dsw-alias-state-warn-primary)}
 `
@@ -120,9 +125,10 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       'results.turn': 'Turn {turn}',
       'hint.jump': 'Enter to jump',
       'hint.move': '↑↓ to move',
-      'hint.close': 'Esc to close',
       'hint.loading': 'Loading older history…',
+      'hint.preparing': 'Preparing the search index — the first search can take a minute.',
       'hint.localOnly': 'Full-history search is unavailable here, so loaded rows only are searched.',
+      'repo.open': 'Open ZERO4OREZ/dsh-CtrlF-CmdF on GitHub',
       'empty.recents': 'Recent searches',
       'empty.clear': 'Clear',
       'a11y.clearHistory': 'Clear recent searches',
@@ -160,9 +166,10 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       'results.turn': '第 {turn} 回合',
       'hint.jump': '回车跳转',
       'hint.move': '↑↓ 选择',
-      'hint.close': 'Esc 关闭',
       'hint.loading': '正在载入更早的历史…',
+      'hint.preparing': '正在准备搜索索引，首次搜索可能需要一分钟。',
       'hint.localOnly': '完整历史搜索暂不可用，这里只搜索已载入的内容。',
+      'repo.open': '在 GitHub 打开 ZERO4OREZ/dsh-CtrlF-CmdF',
       'empty.recents': '最近搜索',
       'empty.clear': '清除',
       'a11y.clearHistory': '清除最近搜索',
@@ -571,7 +578,12 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
           timedOut = true
           controller.abort()
         }, HOST_SEARCH_TIMEOUT_MS)
-        setHost({ status: 'loading', query: debounced, items: EMPTY_ITEMS, hasMore: false, code: null })
+        setHost({ status: 'loading', query: debounced, items: EMPTY_ITEMS, hasMore: false, code: null, slow: false })
+        const slowTimer = setTimeout(() => {
+          setHost(current => (current.status === 'loading' && current.query === debounced
+            ? { ...current, slow: true }
+            : current))
+        }, 3000)
         requestHostSearch(sessionId, debounced, controller.signal)
           .then(payload => {
             if (controller.signal.aborted && !timedOut) return
@@ -597,6 +609,7 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
           })
         return () => {
           clearTimeout(timer)
+          clearTimeout(slowTimer)
           controller.abort()
         }
       }, [open, debounced, sessionId])
@@ -848,6 +861,8 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         statusWarn = true
       } else if (pending !== null) {
         statusNote = tr('hint.loading')
+      } else if (host.status === 'loading' && host.slow === true && host.query === trimmed) {
+        statusNote = tr('hint.preparing')
       } else if (hostLocalOnly) {
         statusNote = tr('hint.localOnly')
         statusWarn = true
@@ -1016,7 +1031,15 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
             ]
           : null,
         h('span', { key: 'spacer', className: 'dshcf-spacer' }),
-        h('span', { key: 'close' }, h('span', { className: 'dshcf-kbd' }, 'Esc'), tr('hint.close')),
+        h('a', {
+          key: 'repo',
+          className: 'dshcf-repo',
+          href: REPOSITORY_URL,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          title: tr('repo.open'),
+          'aria-label': tr('repo.open'),
+        }, REPOSITORY_LABEL),
       )
 
       const panel = open
