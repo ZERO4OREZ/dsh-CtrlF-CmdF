@@ -93,6 +93,18 @@ To update manually, run `git -C <your clone> pull` and reload DSH.
 - `/api/conversationFind.applyUpdate` only runs after that button is clicked; it pulls the clone with fixed arguments, schedules an HMR profile recomposition, and returns `{ updated, version, reloading }`.
 - No third-party dependencies; React, `react-dom`, the DSH services, and the browser environment are provided by DSH.
 
+## Distribution and official listing
+
+DSH's official repository does **not accept external pull requests**, and the official bundles shipped with DSH are selected by DeepSeek; there is no public "submit to Official" form. The supported community path is:
+
+1. add the GitHub topic **`dsh-plugin`** to the repository (done);
+2. publish a format-1 **plugin index** and serve it from a static host. This repository ships [`plugin-index.json`](plugin-index.json), readable at:
+   <https://raw.githubusercontent.com/ZERO4OREZ/dsh-CtrlF-CmdF/main/plugin-index.json>
+
+To use it in DSH: enable **Plugins → Experimental plugins → Custom plugin indexes**, open **Discover → Add index source**, and paste that URL. The card installs the tagged Git commit listed in the index. This is the official-supported third-party distribution route; the card is third-party content, not an Official DeepSeek bundle.
+
+For **npm** distribution instead of a Git source, publish under a public package name you own (the current `@local/...` name is a local convention and is not published to npm). To ask the DeepSeek team to consider an official listing, share the plugin in [DeepSeek Harness GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions) or the [Discord community](https://discord.gg/4MrtZUhpxg); official inclusion is decided by DeepSeek and is not guaranteed.
+
 ## License
 
 [MIT](LICENSE) © 2026 ZERO4OREZ

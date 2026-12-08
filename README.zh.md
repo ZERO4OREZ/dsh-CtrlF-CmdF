@@ -82,6 +82,18 @@ GitHub Release 通过 `v*` 标签发布。应用内，会话标题栏的放大�
 - `/api/conversationFind.applyUpdate` 只在按钮点击后运行；它用固定参数拉取克隆、安排 HMR 重组，返回 `{ updated, version, reloading }`。
 - 没有第三方依赖；React、`react-dom`、DSH 服务和浏览器环境均由 DSH 提供。
 
+## 分发与官方收录
+
+DSH 官方仓库**不接受外部 PR**，随 DSH 发布的 Official 插件由 DeepSeek 自行挑选；目前没有公开的“提交到 Official”表单。官方支持的社区路径是：
+
+1. 给仓库加上 GitHub topic **`dsh-plugin`**（已完成）；
+2. 发布一个 format 1 的**插件索引**，放在静态站点上。本仓库包含 [`plugin-index.json`](plugin-index.json)，地址为：
+   <https://raw.githubusercontent.com/ZERO4OREZ/dsh-CtrlF-CmdF/main/plugin-index.json>
+
+在 DSH 中打开 **Plugins → Experimental plugins → Custom plugin indexes**，进入 **Discover → Add index source**，填入上面的地址即可看到卡片；卡片会安装索引里固定的 Git commit。这是官方支持的第三方分发路径，卡片仍属于第三方内容，不是 DeepSeek 的 Official 包。
+
+如果改用 **npm** 分发，请发布到你拥有的公开包名（当前的 `@local/...` 只是本地约定，不会发布到 npm）。想让 DeepSeek 团队考虑官方收录，可以在 [DeepSeek Harness GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions) 或 [Discord 社区](https://discord.gg/4MrtZUhpxg) 分享；是否官方收录由 DeepSeek 决定，不保证。
+
 ## 许可证
 
 [MIT](LICENSE) © 2026 ZERO4OREZ
