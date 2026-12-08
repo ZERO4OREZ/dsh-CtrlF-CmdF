@@ -53,7 +53,7 @@ To update manually, run `git -C <your clone> pull` and reload DSH.
 
 - Press **⌘F** on macOS, **Ctrl+F** on Windows and Linux, or click the magnifier in the Session header.
 - Type a query. Every word must appear in a match; matching is literal and case-insensitive.
-- **Enter** jumps to the selected match, **↑/↓** moves the selection, **Esc** closes.
+- **Enter** jumps to the selected match, **↑/↓** moves the selection, **Esc** closes. A jump scrolls to the matched text and highlights the query words in the row for a few seconds.
 - The bar opens empty and lists the eight most recent queries for this conversation. Choose one to run it again, or use **Clear** to delete the history.
 
 ## How search works

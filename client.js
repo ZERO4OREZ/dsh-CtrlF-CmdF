@@ -18,6 +18,7 @@ window.__ModuleLoader__.load({
     const REPOSITORY_LABEL = 'ZERO4OREZ/dsh-CtrlF-CmdF'
     const UPDATE_ROUTE = 'api/conversationFind.update'
     const UPDATE_OPT_OUT_KEY = 'dsh.conversationFind.updateCheck'
+    const FIND_HIGHLIGHT_NAME = 'conversation-find-match'
     const HOST_SEARCH_ROUTE = 'api/conversationFind.search'
     const HOST_SEARCH_LIMIT = 40
     const HOST_SEARCH_DEBOUNCE_MS = 180
@@ -116,6 +117,7 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
 @media (hover:hover){.dshcf-repo:hover{color:var(--dsw-alias-label-primary);text-decoration:underline}}
 .dshcf-repo:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .dshcf-update-dot{position:absolute;top:2px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary);pointer-events:none}
+::highlight(conversation-find-match){background-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-bg-base)}
 .dshcf-update-button{padding:1px 6px;border:1px solid var(--dsw-alias-brand-primary);border-radius:999px;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:10px;line-height:15px;cursor:pointer}
 @media (hover:hover){.dshcf-update-button:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent)}}
 .dshcf-update-button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
@@ -506,6 +508,61 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       return parts
     }
 
+    /**
+     * Remove the transient in-row match highlight.
+     */
+    function clearFindHighlight() {
+      if (typeof CSS === 'undefined' || CSS.highlights === undefined) return
+      try { CSS.highlights.delete(FIND_HIGHLIGHT_NAME) } catch {}
+    }
+
+    /**
+     * Highlight every literal query term inside one Chat row with the CSS
+     * Highlight API. No markup is changed, so React retains ownership.
+     * @param {HTMLElement} element
+     * @param {string[]} terms
+     * @returns {Range | null} first match range, when highlighting is available
+     */
+    function installFindHighlight(element, terms) {
+      clearFindHighlight()
+      if (terms.length === 0 || typeof Highlight !== 'function') return null
+      if (typeof CSS === 'undefined' || CSS.highlights === undefined) return null
+      const ranges = []
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, {
+        acceptNode(node) {
+          const value = node.nodeValue
+          if (value === null || value.trim() === '') return NodeFilter.FILTER_REJECT
+          const parent = node.parentElement
+          if (parent !== null && parent.closest('script, style') !== null) return NodeFilter.FILTER_REJECT
+          return NodeFilter.FILTER_ACCEPT
+        },
+      })
+      while (walker.nextNode() && ranges.length < 80) {
+        const node = walker.currentNode
+        const text = node.nodeValue ?? ''
+        const lower = text.toLowerCase()
+        for (const term of terms) {
+          let from = 0
+          while (ranges.length < 80) {
+            const at = lower.indexOf(term, from)
+            if (at < 0) break
+            const range = document.createRange()
+            range.setStart(node, at)
+            range.setEnd(node, at + term.length)
+            ranges.push(range)
+            from = at + term.length
+          }
+        }
+      }
+      if (ranges.length === 0) return null
+      try {
+        CSS.highlights.set(FIND_HIGHLIGHT_NAME, new Highlight(...ranges))
+      } catch {
+        return null
+      }
+      return ranges[0]
+    }
+
     /** @param {string} key */
     function findNodeElement(key) {
       for (const element of document.querySelectorAll('[data-chat-node-key]')) {
@@ -582,6 +639,7 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       /** Invalidate in-flight history jumps when the bar closes or the Session changes. */
       const jumpToken = React.useRef(0)
       const jumpNoteTimer = React.useRef(0)
+      const highlightTimer = React.useRef(0)
 
       React.useEffect(() => {
         setOpen(false)
@@ -595,6 +653,8 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         setHistory(readHistory(sessionId))
         jumpToken.current += 1
         clearTimeout(jumpNoteTimer.current)
+        clearTimeout(highlightTimer.current)
+        clearFindHighlight()
       }, [sessionId])
 
       const documents = React.useMemo(() => {
@@ -753,6 +813,8 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         setJumpNote(null)
         setHost(INITIAL_HOST_STATE)
         clearTimeout(jumpNoteTimer.current)
+        clearTimeout(highlightTimer.current)
+        clearFindHighlight()
         refreshUpdate()
       }, [refreshUpdate])
 
@@ -813,6 +875,8 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         setNotice(null)
         setJumpNote(null)
         clearTimeout(jumpNoteTimer.current)
+        clearTimeout(highlightTimer.current)
+        clearFindHighlight()
         setOpen(false)
         if (restoreFocus) triggerRef.current?.focus?.()
       }, [query, remember])
@@ -850,6 +914,29 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         port.scrollTo({ top: Math.max(0, target), behavior: 'smooth' })
       }
 
+      const showMatchHighlight = (element, terms) => {
+        clearTimeout(highlightTimer.current)
+        const range = installFindHighlight(element, terms)
+        highlightTimer.current = setTimeout(clearFindHighlight, 5000)
+        return range
+      }
+
+      const revealRange = (element, range) => {
+        if (range === null) {
+          reveal(element)
+          return
+        }
+        range.startContainer.parentElement?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        const port = element.closest('[data-conversation-scroll]')
+          ?? document.querySelector('[data-conversation-scroll]')
+        if (port === null || port === undefined || typeof port.scrollTo !== 'function') return
+        const match = range.getBoundingClientRect()
+        const box = port.getBoundingClientRect()
+        if (match.height > 0 && match.top >= box.top && match.bottom <= box.bottom) return
+        const target = port.scrollTop + match.top - box.top - (port.clientHeight - match.height) / 2
+        port.scrollTo({ top: Math.max(0, target), behavior: 'smooth' })
+      }
+
       const announceJump = () => {
         setJumpNote(tr('jump.done'))
         clearTimeout(jumpNoteTimer.current)
@@ -862,7 +949,7 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
        * `scrollIntoView` would target a clipped row without this step.
        * @param {string} key
        */
-      const jumpToKey = key => {
+      const jumpToKey = (key, terms = []) => {
         setNotice(null)
         const token = jumpToken.current
         const attempt = remaining => {
@@ -899,14 +986,15 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
             setNotice(tr('notice.hidden'))
             return
           }
-          reveal(element)
+          const range = showMatchHighlight(element, terms)
+          revealRange(element, range)
           flash(element)
           announceJump()
         }
         attempt(4)
       }
 
-      const jumpToSeq = seq => {
+      const jumpToSeq = (seq, terms = []) => {
         if (typeof seq !== 'number' || !Number.isFinite(seq)) {
           setNotice(tr('notice.loadFailed'))
           return
@@ -915,12 +1003,12 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         if (chat !== null && chat !== undefined) {
           const key = findNearestLoadedKey(chat, seq)
           if (key !== null) {
-            jumpToKey(key)
+            jumpToKey(key, terms)
             return
           }
         }
         const token = ++jumpToken.current
-        setPending({ seq, token, status: 'loading', attempts: 0 })
+        setPending({ seq, terms, token, status: 'loading', attempts: 0 })
         Promise.resolve()
           .then(() => Promise.race([
             loadThroughHistory(sessionId, seq),
@@ -947,6 +1035,8 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         setNotice(null)
         setJumpNote(null)
         clearTimeout(jumpNoteTimer.current)
+        clearTimeout(highlightTimer.current)
+        clearFindHighlight()
         setQuery(value)
       }
 
@@ -954,8 +1044,8 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         remember(query)
         jumpToken.current += 1
         setPending(null)
-        if (item.key !== null) jumpToKey(item.key)
-        else jumpToSeq(item.seq)
+        if (item.key !== null) jumpToKey(item.key, terms)
+        else jumpToSeq(item.seq, terms)
       }
 
       React.useEffect(() => {
@@ -1024,7 +1114,7 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
           const element = findNodeElement(key)
           if (element !== null) {
             setPending(current => (current !== null && current.token === pending.token ? null : current))
-            jumpToKey(key)
+            jumpToKey(key, pending.terms ?? [])
             return
           }
         }
@@ -1044,6 +1134,8 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       React.useEffect(() => () => {
         jumpToken.current += 1
         clearTimeout(jumpNoteTimer.current)
+        clearTimeout(highlightTimer.current)
+        clearFindHighlight()
       }, [])
 
       const hasUpdate = update !== null
