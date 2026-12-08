@@ -18,8 +18,12 @@ extension.
   syntax.
 - The route is read-only. It does not write Session events, profile files, or
   the filesystem, and it runs no shell commands or subprocesses.
-- The plugin makes no external network requests. The browser calls only the
-  document-relative local route, and the README contains no remote assets.
+- Apart from the update check, the plugin makes no external network requests.
+  The update check is one anonymous GET to the public GitHub Releases API,
+  cached for six hours per Host process. It sends no conversation text, query,
+  Session id, credential, or other identifier. Set the local storage key
+  `dsh.conversationFind.updateCheck` to `off` to disable it. The browser calls
+  only document-relative local routes.
 - The full-text index is in memory (`:memory:`); the plugin writes no index
   file and leaves the profile's shared Session index untouched. It mounts an
   isolated `@deepseek-ai/dsh-session-query-sqlite` provider in its own group
@@ -30,6 +34,7 @@ extension.
   `dsh.conversationFind.history:<sessionId>`. They may contain sensitive text;
   the panel's **Clear** action removes them, or you can delete that key.
 - No credentials or API keys are read, stored, or transmitted by the plugin.
+
 
 ## Residual considerations
 

@@ -34,6 +34,20 @@ after a restart. When linked files change, DSH replaces the plugin at its next
 recomposition; if the bar reports that full-history search is unavailable after
 an update, restart DSH once.
 
+## Updates
+
+GitHub releases are published from `v*` tags. In the app, the Session-header
+magnifier shows a small dot when the public GitHub Releases API reports a newer
+version, and the find bar shows an **Update vX available** link to that release.
+The check runs when the find UI mounts and is cached in the Host for six hours.
+It sends only an anonymous GET to the public GitHub API — no conversation text,
+query, Session id, or credentials — and can be disabled by setting the local
+storage key `dsh.conversationFind.updateCheck` to `off`.
+
+To update a linked clone, run `git -C <your clone> pull` and reload DSH (or let
+it recompose). If you installed the bundle another way, reinstall it from the
+release.
+
 ## Use it
 
 - Press **⌘F** on macOS, **Ctrl+F** on Windows and Linux, or click the magnifier in the Session header.
@@ -62,7 +76,8 @@ an update, restart DSH once.
 - The Host exposes one exact, read-only Fetch route, `/api/conversationFind.search`, through DSH's connection carrier. Exact routes are **local-owner only**; other principals receive `403`.
 - Request input is validated before use; the query is passed to the Session index as data, never as SQL/FTS syntax.
 - The full-text index is **in memory** (`:memory:`); the plugin writes no index file and changes no shared profile setting.
-- Nothing leaves your machine: no external network requests, no telemetry, no query logging.
+- The only outbound request is the anonymous public GitHub Releases API check behind the update dot, at most once per six hours per Host process. It carries no conversation text, query, Session id, or credentials; set `dsh.conversationFind.updateCheck` to `off` in local storage to disable it.
+- No telemetry, query logging, or other external requests.
 - Recent queries live in `localStorage` under `dsh.conversationFind.history:<sessionId>` and may contain sensitive text; use **Clear** in the panel or delete that key.
 - See [SECURITY.md](SECURITY.md) for the full security notes and reporting instructions.
 
@@ -72,6 +87,7 @@ an update, restart DSH once.
 - `index.js` — Host half. Registers `/api/conversationFind.search`, validates the body, queries the isolated `ctx.sessionQuery.searchEvents`, filters shadowed and system events, refills up to three provider pages, returns `{ seq, type, time, snippet }` plus `hasMore`, and warms the index in the background after activation.
 - `client.js` — Client half. Registers one entry in `conversation.session.header.utilities`, reads the Chat snapshot through the slot's `useChat` standard prop, portals the find bar to the document body, posts to the document-relative local route, and pages history with `loadThrough(seq)`. Rows are found through Chat's stable `data-chat-node-key` anchors; the nearest `anchorSeq` row represents an event inside a tool card. The jump outline uses a transient Web Animation, not a markup change.
 - The find bar footer links to [ZERO4OREZ/dsh-CtrlF-CmdF](https://github.com/ZERO4OREZ/dsh-CtrlF-CmdF).
+- The Host update route `/api/conversationFind.update` reads the installed `package.json` version, calls the public GitHub Releases API with a six-hour cache, and returns `{ current, latest, available, url }`; the Client renders the trigger dot and the panel link.
 - No third-party dependencies; React, `react-dom`, the DSH services, and the browser environment are provided by DSH.
 
 ## License

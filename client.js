@@ -14,6 +14,8 @@ window.__ModuleLoader__.load({
     /** Document-relative exact route registered by this bundle's Host half. */
     const REPOSITORY_URL = 'https://github.com/ZERO4OREZ/dsh-CtrlF-CmdF'
     const REPOSITORY_LABEL = 'ZERO4OREZ/dsh-CtrlF-CmdF'
+    const UPDATE_ROUTE = 'api/conversationFind.update'
+    const UPDATE_OPT_OUT_KEY = 'dsh.conversationFind.updateCheck'
     const HOST_SEARCH_ROUTE = 'api/conversationFind.search'
     const HOST_SEARCH_LIMIT = 40
     const HOST_SEARCH_DEBOUNCE_MS = 180
@@ -68,7 +70,7 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
     }
 
     const CSS = `
-.dshcf-trigger-wrap{display:inline-flex;flex:none;margin-left:4px}
+.dshcf-trigger-wrap{position:relative;display:inline-flex;flex:none;margin-left:4px}
 .dshcf-trigger{display:inline-flex;flex:none;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:28px;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer}
 .dshcf-trigger[aria-expanded="true"]{color:var(--dsw-alias-label-primary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent)}
 @media (hover:hover){.dshcf-trigger:hover{color:var(--dsw-alias-label-primary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent)}}
@@ -111,6 +113,9 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
 .dshcf-repo{padding:1px 2px;border-radius:3px;color:var(--dsw-alias-label-secondary);font-size:10px;line-height:15px;text-decoration:none;white-space:nowrap}
 @media (hover:hover){.dshcf-repo:hover{color:var(--dsw-alias-label-primary);text-decoration:underline}}
 .dshcf-repo:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dshcf-update-dot{position:absolute;top:2px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary);pointer-events:none}
+.dshcf-update{color:var(--dsw-alias-brand-primary);text-decoration:underline;text-underline-offset:2px;border-radius:3px}
+.dshcf-update:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .dshcf-status{padding:5px 12px 0;color:var(--dsw-alias-label-secondary);font-size:10px;line-height:15px;overflow-wrap:anywhere}
 .dshcf-status-warn{color:var(--dsw-alias-state-warn-primary)}
 `
@@ -129,6 +134,9 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       'hint.preparing': 'Preparing the search index — the first search can take a minute.',
       'hint.localOnly': 'Full-history search is unavailable here, so loaded rows only are searched.',
       'repo.open': 'Open ZERO4OREZ/dsh-CtrlF-CmdF on GitHub',
+      'update.badge': 'Update available',
+      'update.available': 'Update {version} available',
+      'update.hint': 'Open the release page, then update your clone',
       'empty.recents': 'Recent searches',
       'empty.clear': 'Clear',
       'a11y.clearHistory': 'Clear recent searches',
@@ -170,6 +178,9 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       'hint.preparing': '正在准备搜索索引，首次搜索可能需要一分钟。',
       'hint.localOnly': '完整历史搜索暂不可用，这里只搜索已载入的内容。',
       'repo.open': '在 GitHub 打开 ZERO4OREZ/dsh-CtrlF-CmdF',
+      'update.badge': '有新版本',
+      'update.available': '新版本 {version} 可用',
+      'update.hint': '打开发布页，然后更新你的克隆',
       'empty.recents': '最近搜索',
       'empty.clear': '清除',
       'a11y.clearHistory': '清除最近搜索',
@@ -510,6 +521,7 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       const [selected, setSelected] = React.useState(0)
       const [history, setHistory] = React.useState(() => readHistory(sessionId))
       const [notice, setNotice] = React.useState(null)
+      const [update, setUpdate] = React.useState(null)
       const [pending, setPending] = React.useState(null)
       const [host, setHost] = React.useState(INITIAL_HOST_STATE)
       const [debounced, setDebounced] = React.useState('')
@@ -544,6 +556,23 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         setHistory(readHistory(sessionId))
         jumpToken.current += 1
       }, [sessionId])
+
+      React.useEffect(() => {
+        let cancelled = false
+        let optedOut = false
+        try { optedOut = localStorage.getItem(UPDATE_OPT_OUT_KEY) === 'off' } catch {}
+        if (optedOut) return undefined
+        fetch(UPDATE_ROUTE, { headers: { accept: 'application/json' } })
+          .then(response => (response.ok ? response.json() : null))
+          .then(payload => {
+            if (cancelled || payload === null || typeof payload !== 'object') return
+            if (payload.available !== true) return
+            if (typeof payload.latest !== 'string' || typeof payload.url !== 'string') return
+            setUpdate({ latest: payload.latest, url: payload.url })
+          })
+          .catch(() => {})
+        return () => { cancelled = true }
+      }, [])
 
       const documents = React.useMemo(() => {
         if (!open || !chatAvailable || query.trim() === '') return []
@@ -854,6 +883,7 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
 
       React.useEffect(() => () => { jumpToken.current += 1 }, [])
 
+      const hasUpdate = update !== null
       let statusNote = null
       let statusWarn = false
       if (notice !== null) {
@@ -866,6 +896,14 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       } else if (hostLocalOnly) {
         statusNote = tr('hint.localOnly')
         statusWarn = true
+      } else if (hasUpdate) {
+        statusNote = h('a', {
+          className: 'dshcf-update',
+          href: update.url,
+          target: '_blank',
+          rel: 'noopener noreferrer',
+          title: tr('update.hint'),
+        }, tr('update.available', { version: update.latest }))
       } else if (showHost && host.hasMore) {
         statusNote = tr('results.more')
       } else if (!showHost && localResult !== null && localHits.length < localResult.total) {
@@ -873,7 +911,9 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       }
 
       const triggerLabel = tr('trigger', { shortcut: IS_MAC ? '⌘F' : 'Ctrl+F' })
+        + (hasUpdate ? ' · ' + tr('update.badge') : '')
       const trigger = h('div', { className: 'dshcf-trigger-wrap' },
+        hasUpdate ? h('span', { key: 'dot', className: 'dshcf-update-dot', 'aria-hidden': true }) : null,
         h('button', {
           ref: triggerRef,
           type: 'button',

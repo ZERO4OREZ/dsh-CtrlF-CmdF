@@ -32,6 +32,12 @@
 重启后重建。链接文件发生变化后，DSH 会在下一次重组时替换插件；如果更新后
 面板提示整段搜索不可用，重启一次 DSH 即可。
 
+## 更新
+
+GitHub Release 通过 `v*` 标签发布。应用内，会话标题栏的放大镜在公开 GitHub Releases API 报告新版本时会显示一个小圆点，查找条会显示 **新版本 vX 可用** 链接并指向该 Release。检查在查找 UI 挂载时运行，并在 Host 内缓存六小时；请求只是对公开 GitHub API 的匿名 GET，不包含对话文本、查询、Session id 或凭据。把本地存储键 `dsh.conversationFind.updateCheck` 设为 `off` 即可关闭。
+
+更新已链接的克隆：在克隆目录执行 `git -C <你的克隆> pull`，然后刷新 DSH（或等它重组）。如果通过其它方式安装，请从 Release 重新安装。
+
 ## 使用
 
 - macOS 上按 **⌘F**，Windows 和 Linux 上按 **Ctrl+F**，或点击会话标题栏里的放大镜。
@@ -60,7 +66,8 @@
 - Host 通过 DSH 的 connection carrier 只暴露一个精确、只读的 Fetch 路由 `/api/conversationFind.search`。精确路由仅限**本地 owner**；其他 principal 会收到 `403`。
 - 请求在使用前会做校验；查询作为数据传给 Session 索引，不会当作 SQL/FTS 语法执行。
 - 全文索引保存在**内存**（`:memory:`），不写索引文件，也不修改 profile 的共享设置。
-- 数据不会离开本机：没有外部网络请求、没有遥测、没有查询日志。
+- 唯一的外部请求是更新圆点背后的公开 GitHub Releases API 匿名检查，每个 Host 进程最多每六小时一次；不包含对话文本、查询、Session id 或凭据。把本地存储键 `dsh.conversationFind.updateCheck` 设为 `off` 可关闭。
+- 没有遥测、查询日志或其它外部请求。
 - 最近查询保存在 `dsh.conversationFind.history:<sessionId>` 下，可能包含敏感文本；请使用面板里的 **清除** 或删除该键。
 - 完整的安全说明与报告方式见 [SECURITY.md](SECURITY.md)。
 
@@ -70,6 +77,7 @@
 - `index.js` — Host 半。注册 `/api/conversationFind.search`，校验请求体，调用隔离的 `ctx.sessionQuery.searchEvents`，过滤遮蔽与系统事件，最多补齐三页，返回 `{ seq, type, time, snippet }` 和 `hasMore`，并在激活后后台预热索引。
 - `client.js` — 客户端半。在 `conversation.session.header.utilities` 注册一个入口，通过插槽标准属性 `useChat` 读取 Chat 快照，把查找条 portal 到 `document.body`，向文档相对本地路由发请求，并用 `loadThrough(seq)` 载入历史。行通过 Chat 稳定的 `data-chat-node-key` 锚点定位；工具卡片内的事件用最近的 `anchorSeq` 行代表。跳转描边使用一次性的 Web Animation，不修改宿主标记。
 - 查找条底部链接到 [ZERO4OREZ/dsh-CtrlF-CmdF](https://github.com/ZERO4OREZ/dsh-CtrlF-CmdF)。
+- Host 更新路由 `/api/conversationFind.update` 读取已安装的 `package.json` 版本，调用公开 GitHub Releases API（六小时缓存），返回 `{ current, latest, available, url }`；客户端据此渲染放大镜圆点和面板链接。
 - 没有第三方依赖；React、`react-dom`、DSH 服务和浏览器环境均由 DSH 提供。
 
 ## 许可证
