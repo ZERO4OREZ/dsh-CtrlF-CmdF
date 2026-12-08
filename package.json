@@ -1,0 +1,54 @@
+{
+  "name": "@local/conversation-find",
+  "description": "Find keywords across the whole conversation with ⌘F / Ctrl+F; older matches page history in and jump to their row.",
+  "version": "1.1.0",
+  "license": "MIT",
+  "author": "ZERO4OREZ",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ZERO4OREZ/dsh-CtrlF-CmdF.git"
+  },
+  "homepage": "https://github.com/ZERO4OREZ/dsh-CtrlF-CmdF#readme",
+  "bugs": {
+    "url": "https://github.com/ZERO4OREZ/dsh-CtrlF-CmdF/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "search",
+    "find",
+    "cmd-f",
+    "conversation"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "README.zh.md",
+    "LICENSE",
+    "SECURITY.md"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

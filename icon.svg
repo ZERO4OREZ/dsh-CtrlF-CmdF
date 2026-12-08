@@ -1,0 +1,13 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="15.4" cy="15.4" r="7.4" stroke="url(#conversation-find-lens)" stroke-width="3" />
+  <line x1="11.8" y1="13.2" x2="19.1" y2="13.2" stroke="#658EFF" stroke-width="1.9" stroke-linecap="round" />
+  <line x1="11.8" y1="17.1" x2="17.2" y2="17.1" stroke="#6B7CFF" stroke-width="1.9" stroke-linecap="round" />
+  <line x1="21" y1="21" x2="26.4" y2="26.4" stroke="#658EFF" stroke-width="3" stroke-linecap="round" />
+  <defs>
+    <linearGradient id="conversation-find-lens" x1="7.4" y1="7.4" x2="23.4" y2="23.4" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#41E1AC" />
+      <stop offset="0.62" stop-color="#658EFF" />
+      <stop offset="1" stop-color="#8B7BFF" />
+    </linearGradient>
+  </defs>
+</svg>

@@ -1,0 +1,72 @@
+# dsh-CtrlF-CmdF
+
+一个极简、本地的 **对话内查找** 插件，面向 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）。按 **⌘F** 即可在当前对话里搜索——包括那些已经不在屏幕上的更早回合。
+
+非官方社区插件，与 DeepSeek 没有隶属关系。
+
+## 功能
+
+- **⌘F / Ctrl+F** 或会话标题栏的放大镜按钮，打开查找条。
+- **整段对话搜索**：查询 DSH 本地的 Session 索引，而不只是屏幕上的转写。
+- **即时本地反馈**：Host 查询进行时先显示已载入行的命中；索引不可用时自动回退。
+- **跳到命中**：较早的结果会通过 Session Controller 载入缺失历史，再滚动到最近的 Chat 行并短暂描边。
+- **每个对话的最近搜索**（最多八条），本地保存、可一键清除。
+- 键盘优先：**回车**跳转，**↑/↓** 选择，**Esc** 关闭。
+- 中英文界面；浅色与深色主题都使用 DSH 主题令牌。
+
+## 安装
+
+1. 克隆仓库：
+
+   ```bash
+   git clone https://github.com/ZERO4OREZ/dsh-CtrlF-CmdF.git
+   ```
+
+2. 在 DSH 打开 **Plugins → Add plugin**，选择克隆下来的目录并保持启用。
+3. 如果查找条还没有出现，刷新一次页面。
+
+插件需要带 Host `session-query` 服务的 DSH 构建（随包提供的
+`session-query-sqlite` 就提供该服务）。链接文件发生变化后，DSH 会在下一次
+重组时替换插件；如果更新后面板提示整段搜索不可用，重启一次 DSH 即可。
+
+## 使用
+
+- macOS 上按 **⌘F**，Windows 和 Linux 上按 **Ctrl+F**，或点击会话标题栏里的放大镜。
+- 输入关键词。多个词必须同时出现在同一处；匹配不区分大小写，按字面匹配。
+- **回车**跳到选中的命中，**↑/↓** 切换选中项，**Esc** 关闭。
+- 面板打开时是空输入，并列出这段对话最近八次查询。点击一条重新执行，或点 **清除** 删除记录。
+
+## 搜索方式
+
+- 面板先即时搜索 Chat 已载入的行。
+- 短暂防抖后，它向 Host 查询整段 Session 日志的全文命中（`ctx.sessionQuery.searchEvents`）。Host 返回命中后替换本地即时列表。
+- 选择更早的命中时，插件调用 `ctx.sessions.binding(sessionId).session.loadThrough(seq)` 载入缺失历史，再滚动到最近的已载入 Chat 行。很深的历史可能需要一点时间；面板保持打开，无法显示时会给出提示。
+- 如果 Host 路由或索引不可用，面板继续搜索已载入且可见的行，并说明这一情况。
+
+## 限制
+
+- 整段搜索覆盖用户消息、助手回复与推理、工具调用与结果、命令、注入上下文、回合通知、待办、错误和压缩摘要。系统提示和被替换/遮蔽的事件不在范围内。
+- 结果由全文索引排序，最多返回 40 条，更多时会提示；输入更具体的关键词即可收窄。
+- 位于折叠区域的 Host 命中仍会列出；展开该区域并重新搜索后才能跳转。
+- 跳转只会滚动 Chat 视图。当前在别的 View 时，对话不在屏幕上，面板会提示该行当前不可见。
+- 本地回退对每一行最多读取 6,000 个字符，并跳过标识、计费与图片字段。
+- 搜索历史只存在当前浏览器和当前 Session 中，不会同步到任何地方。
+
+## 隐私与安全
+
+- Host 通过 DSH 的 connection carrier 只暴露一个精确、只读的 Fetch 路由 `/api/conversationFind.search`。精确路由仅限**本地 owner**；其他 principal 会收到 `403`。
+- 请求在使用前会做校验；查询作为数据传给 Session 索引，不会当作 SQL/FTS 语法执行。
+- 数据不会离开本机：没有外部网络请求、没有遥测、没有查询日志。
+- 最近查询保存在 `dsh.conversationFind.history:<sessionId>` 下，可能包含敏感文本；请使用面板里的 **清除** 或删除该键。
+- 完整的安全说明与报告方式见 [SECURITY.md](SECURITY.md)。
+
+## 实现说明
+
+- `index.js` — Host 半。注册 `/api/conversationFind.search`，校验请求体，调用 `ctx.sessionQuery.searchEvents`，过滤遮蔽与系统事件，最多补齐三页，返回 `{ seq, type, time, snippet }` 和 `hasMore`。
+- `client.js` — 客户端半。在 `conversation.session.header.utilities` 注册一个入口，通过插槽标准属性 `useChat` 读取 Chat 快照，把查找条 portal 到 `document.body`，向文档相对本地路由发请求，并用 `loadThrough(seq)` 载入历史。行通过 Chat 稳定的 `data-chat-node-key` 锚点定位；工具卡片内的事件用最近的 `anchorSeq` 行代表。跳转描边使用一次性的 Web Animation，不修改宿主标记。
+- `cordis.patch.yml` — 插入 bundle 行。
+- 没有第三方依赖；React、`react-dom`、DSH 服务和浏览器环境均由 DSH 提供。
+
+## 许可证
+
+[MIT](LICENSE) © 2026 ZERO4OREZ

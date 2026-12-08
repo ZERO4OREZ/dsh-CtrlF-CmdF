@@ -1,0 +1,73 @@
+# dsh-CtrlF-CmdF
+
+A minimal, local **find in conversation** plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). Press **⌘F** and search the conversation you are already in — including turns that are no longer loaded on screen.
+
+Unofficial community plugin; not affiliated with DeepSeek.
+
+## Features
+
+- **⌘F / Ctrl+F** or a magnifier button in the Session header opens a find bar.
+- **Whole-conversation search** through DSH's local Session index, not just the visible transcript.
+- **Instant local feedback** while the Host query runs; automatic fallback to loaded rows when the index is unavailable.
+- **Jump to the match**: older results page history in through the Session Controller, then scroll to the nearest Chat row and outline it briefly.
+- **Per-conversation recent searches** (last eight), stored locally and clearable.
+- Keyboard-first: **Enter** jumps, **↑/↓** selects, **Esc** closes.
+- English and Chinese UI; light and dark themes via DSH theme tokens.
+
+## Install
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/ZERO4OREZ/dsh-CtrlF-CmdF.git
+   ```
+
+2. In DSH open **Plugins → Add plugin** and choose the cloned directory. Keep it enabled.
+3. Reload the page once if the find bar is not visible yet.
+
+The bundle needs a DSH build with the Host `session-query` service (the shipped
+`session-query-sqlite` provider supplies it). When linked files change, DSH
+replaces the plugin at its next recomposition; if the bar reports that
+full-history search is unavailable after an update, restart DSH once.
+
+## Use it
+
+- Press **⌘F** on macOS, **Ctrl+F** on Windows and Linux, or click the magnifier in the Session header.
+- Type a query. Every word must appear in a match; matching is literal and case-insensitive.
+- **Enter** jumps to the selected match, **↑/↓** moves the selection, **Esc** closes.
+- The bar opens empty and lists the eight most recent queries for this conversation. Choose one to run it again, or use **Clear** to delete the history.
+
+## How search works
+
+- The panel immediately searches rows already loaded in Chat.
+- After a short debounce it asks the Host for ranked full-text hits across the whole Session log (`ctx.sessionQuery.searchEvents`). When the Host returns hits, they replace the instant local list.
+- Selecting an older hit calls `ctx.sessions.binding(sessionId).session.loadThrough(seq)` to page the missing history, then scrolls to the nearest loaded Chat row. Deep jumps can take a moment; the bar stays open and reports when a row cannot be revealed.
+- If the Host route or index is unavailable, the bar keeps searching loaded, visible rows and says so.
+
+## Limits
+
+- Whole-Session search covers user messages, assistant replies and reasoning, tool calls and results, commands, injected context, turn notices, todos, errors, and compaction summaries. System prompts and replaced/shadowed events are excluded.
+- Results are ranked by the full-text index and capped at 40 with a "more matches" note; refine the query to narrow them.
+- Host hits inside a collapsed section are listed; expand that section and search again to make them jumpable.
+- Jumping only scrolls the Chat view. When another View is active, the transcript is not on screen and the bar reports that the row is not visible.
+- The local fallback reads at most 6,000 characters per row and skips identity, accounting, and image fields.
+- Search history is local to this browser and Session; it is not synchronized anywhere.
+
+## Privacy and security
+
+- The Host exposes one exact, read-only Fetch route, `/api/conversationFind.search`, through DSH's connection carrier. Exact routes are **local-owner only**; other principals receive `403`.
+- Request input is validated before use; the query is passed to the Session index as data, never as SQL/FTS syntax.
+- Nothing leaves your machine: no external network requests, no telemetry, no query logging.
+- Recent queries live in `localStorage` under `dsh.conversationFind.history:<sessionId>` and may contain sensitive text; use **Clear** in the panel or delete that key.
+- See [SECURITY.md](SECURITY.md) for the full security notes and reporting instructions.
+
+## Implementation notes
+
+- `index.js` — Host half. Registers `/api/conversationFind.search`, validates the body, queries `ctx.sessionQuery.searchEvents`, filters shadowed and system events, refills up to three provider pages, and returns `{ seq, type, time, snippet }` plus `hasMore`.
+- `client.js` — Client half. Registers one entry in `conversation.session.header.utilities`, reads the Chat snapshot through the slot's `useChat` standard prop, portals the find bar to the document body, posts to the document-relative local route, and pages history with `loadThrough(seq)`. Rows are found through Chat's stable `data-chat-node-key` anchors; the nearest `anchorSeq` row represents an event inside a tool card. The jump outline uses a transient Web Animation, not a markup change.
+- `cordis.patch.yml` — Inserts the bundle row.
+- No third-party dependencies; React, `react-dom`, the DSH services, and the browser environment are provided by DSH.
+
+## License
+
+[MIT](LICENSE) © 2026 ZERO4OREZ

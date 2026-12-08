@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Find in conversation",
+    "description": "Search a conversation without leaving it: press ⌘F (Ctrl+F on Windows and Linux), or click the magnifier in the Session header. Full-text search covers the whole conversation; matches show the surrounding text, and Enter jumps to that row after paging in any older history it needs. The eight most recent queries stay listed for that conversation. Search runs locally against DSH's session index and nothing leaves this machine. If the index or the Host route is unavailable, only rows already loaded in Chat are searched."
+  }
+}
