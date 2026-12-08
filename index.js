@@ -64,19 +64,29 @@ async function searchResponse(ctx, request) {
         limit: spec.limit,
         ...(cursor === undefined ? {} : { cursor }),
       }, { signal: request.signal })
-      for (const hit of page.items) {
+      let brokeAt = -1
+      for (let index = 0; index < page.items.length; index += 1) {
+        const hit = page.items[index]
         // Hidden replaced surfaces and system prompts are no longer part of the conversation.
-        if (hit.surface !== 'current' || SKIP_EVENT_TYPES.has(hit.type)) continue
+        if (!isVisibleHit(hit)) continue
         items.push({
           seq: hit.seq,
           type: hit.type,
           time: hit.time,
           snippet: hit.snippet,
         })
-        if (items.length >= spec.limit) break
+        if (items.length >= spec.limit) {
+          brokeAt = index
+          break
+        }
       }
       if (items.length >= spec.limit) {
-        hasMore = page.nextCursor !== undefined
+        // A page can hold more current hits after the one that filled the
+        // limit; the next cursor alone would under-report those.
+        const remaining = brokeAt >= 0 && page.items
+          .slice(brokeAt + 1)
+          .some(isVisibleHit)
+        hasMore = remaining || page.nextCursor !== undefined
         break
       }
       if (page.nextCursor === undefined) {
@@ -98,6 +108,14 @@ async function searchResponse(ctx, request) {
           : 502
     return json(status, { error: 'search-failed', code })
   }
+}
+
+/**
+ * @param {any} hit
+ * @returns {boolean} whether the hit belongs to the current conversational surface.
+ */
+function isVisibleHit(hit) {
+  return hit.surface === 'current' && !SKIP_EVENT_TYPES.has(hit.type)
 }
 
 /**

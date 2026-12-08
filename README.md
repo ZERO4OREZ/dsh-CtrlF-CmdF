@@ -1,6 +1,6 @@
 # dsh-CtrlF-CmdF
 
-A minimal, local **find in conversation** plugin for [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH). Press **⌘F** and search the conversation you are already in — including turns that are no longer loaded on screen.
+A minimal, local **find in conversation** plugin for DeepSeek Harness (DSH). Press **⌘F** and search the conversation you are already in — including turns that are no longer loaded on screen.
 
 Unofficial community plugin; not affiliated with DeepSeek.
 

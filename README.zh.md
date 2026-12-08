@@ -1,6 +1,6 @@
 # dsh-CtrlF-CmdF
 
-一个极简、本地的 **对话内查找** 插件，面向 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）。按 **⌘F** 即可在当前对话里搜索——包括那些已经不在屏幕上的更早回合。
+一个极简、本地的 **对话内查找** 插件，面向 DeepSeek Harness（DSH）。按 **⌘F** 即可在当前对话里搜索——包括那些已经不在屏幕上的更早回合。
 
 非官方社区插件，与 DeepSeek 没有隶属关系。
 
