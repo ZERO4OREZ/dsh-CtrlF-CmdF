@@ -20,10 +20,15 @@ extension.
   the filesystem, and it runs no shell commands or subprocesses.
 - Apart from the update check, the plugin makes no external network requests.
   The update check is one anonymous GET to the public GitHub Releases API,
-  cached for six hours per Host process. It sends no conversation text, query,
-  Session id, credential, or other identifier. Set the local storage key
-  `dsh.conversationFind.updateCheck` to `off` to disable it. The browser calls
-  only document-relative local routes.
+  made only when the find bar opens and cached for 60 seconds per Host process.
+  It sends no conversation text, query, Session id, credential, or other
+  identifier. Set the local storage key `dsh.conversationFind.updateCheck` to
+  `off` to disable it. The browser calls only document-relative local routes.
+- The **Update** button is the only self-modifying action: after an explicit
+  click, and only while a newer cached release is known, the Host runs one
+  fixed `git -C <plugin package> pull --ff-only` with no shell, a 30-second
+  timeout, and `GIT_TERMINAL_PROMPT=0`. It refuses non-git installs. It then
+  asks DSH HMR to recompose. No background update ever runs.
 - The full-text index is in memory (`:memory:`); the plugin writes no index
   file and leaves the profile's shared Session index untouched. It mounts an
   isolated `@deepseek-ai/dsh-session-query-sqlite` provider in its own group

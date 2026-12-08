@@ -38,15 +38,16 @@ an update, restart DSH once.
 
 GitHub releases are published from `v*` tags. In the app, the Session-header
 magnifier shows a small dot when the public GitHub Releases API reports a newer
-version, and the find bar shows an **Update vX available** link to that release.
-The check runs when the find UI mounts and is cached in the Host for six hours.
-It sends only an anonymous GET to the public GitHub API — no conversation text,
-query, Session id, or credentials — and can be disabled by setting the local
-storage key `dsh.conversationFind.updateCheck` to `off`.
+version. The check runs **every time the find bar opens**, is cached in the Host
+for 60 seconds, and sends only an anonymous GET to the public GitHub API — no
+conversation text, query, Session id, or credentials. It can be disabled by
+setting the local storage key `dsh.conversationFind.updateCheck` to `off`.
 
-To update a linked clone, run `git -C <your clone> pull` and reload DSH (or let
-it recompose). If you installed the bundle another way, reinstall it from the
-release.
+The find bar's bottom-right shows the repository link and, when a newer release
+exists, an **Update** button beside it. Clicking it runs `git pull --ff-only` in
+this plugin's clone, asks DSH's HMR to recompose the plugin, and reloads the page
+after the response. A non-git install is told to reinstall from the release.
+To update manually, run `git -C <your clone> pull` and reload DSH.
 
 ## Use it
 
@@ -76,7 +77,8 @@ release.
 - The Host exposes one exact, read-only Fetch route, `/api/conversationFind.search`, through DSH's connection carrier. Exact routes are **local-owner only**; other principals receive `403`.
 - Request input is validated before use; the query is passed to the Session index as data, never as SQL/FTS syntax.
 - The full-text index is **in memory** (`:memory:`); the plugin writes no index file and changes no shared profile setting.
-- The only outbound request is the anonymous public GitHub Releases API check behind the update dot, at most once per six hours per Host process. It carries no conversation text, query, Session id, or credentials; set `dsh.conversationFind.updateCheck` to `off` in local storage to disable it.
+- The only outbound request is the anonymous public GitHub Releases API check when the find bar opens, cached for 60 seconds per Host process. It carries no conversation text, query, Session id, or credentials; set `dsh.conversationFind.updateCheck` to `off` in local storage to disable it.
+- The **Update** button is the only writer: on click, and only when the cached release is newer, the Host runs one fixed `git -C <plugin clone> pull --ff-only` with no shell, disables credential prompts, and times out after 30 seconds. It never updates in the background.
 - No telemetry, query logging, or other external requests.
 - Recent queries live in `localStorage` under `dsh.conversationFind.history:<sessionId>` and may contain sensitive text; use **Clear** in the panel or delete that key.
 - See [SECURITY.md](SECURITY.md) for the full security notes and reporting instructions.
@@ -87,7 +89,8 @@ release.
 - `index.js` — Host half. Registers `/api/conversationFind.search`, validates the body, queries the isolated `ctx.sessionQuery.searchEvents`, filters shadowed and system events, refills up to three provider pages, returns `{ seq, type, time, snippet }` plus `hasMore`, and warms the index in the background after activation.
 - `client.js` — Client half. Registers one entry in `conversation.session.header.utilities`, reads the Chat snapshot through the slot's `useChat` standard prop, portals the find bar to the document body, posts to the document-relative local route, and pages history with `loadThrough(seq)`. Rows are found through Chat's stable `data-chat-node-key` anchors; the nearest `anchorSeq` row represents an event inside a tool card. The jump outline uses a transient Web Animation, not a markup change.
 - The find bar footer links to [ZERO4OREZ/dsh-CtrlF-CmdF](https://github.com/ZERO4OREZ/dsh-CtrlF-CmdF).
-- The Host update route `/api/conversationFind.update` reads the installed `package.json` version, calls the public GitHub Releases API with a six-hour cache, and returns `{ current, latest, available, url }`; the Client renders the trigger dot and the panel link.
+- The Host update route `/api/conversationFind.update` reads the installed `package.json` version, calls the public GitHub Releases API with a 60-second cache, and returns `{ current, latest, available, url }`; the Client checks it on every find-bar open and renders the trigger dot and the footer **Update** button.
+- `/api/conversationFind.applyUpdate` only runs after that button is clicked; it pulls the clone with fixed arguments, schedules an HMR profile recomposition, and returns `{ updated, version, reloading }`.
 - No third-party dependencies; React, `react-dom`, the DSH services, and the browser environment are provided by DSH.
 
 ## License

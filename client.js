@@ -107,15 +107,17 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
 @media (hover:hover){.dshcf-history button:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent)}}
 .dshcf-history button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:-1px}
 .dshcf-history .dshcf-icon{color:var(--dsw-alias-label-secondary)}
-.dshcf-foot{display:flex;align-items:center;gap:10px;padding:6px 12px;border-top:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);font-size:10px;line-height:16px}
+.dshcf-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;row-gap:4px;padding:6px 12px;border-top:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);font-size:10px;line-height:16px}
 .dshcf-foot .dshcf-spacer{flex:1}
 .dshcf-kbd{display:inline-flex;align-items:center;padding:0 4px;margin-right:3px;border:1px solid var(--dsw-alias-border-l1);border-radius:4px;color:var(--dsw-alias-label-secondary);font-size:10px;line-height:14px}
 .dshcf-repo{padding:1px 2px;border-radius:3px;color:var(--dsw-alias-label-secondary);font-size:10px;line-height:15px;text-decoration:none;white-space:nowrap}
 @media (hover:hover){.dshcf-repo:hover{color:var(--dsw-alias-label-primary);text-decoration:underline}}
 .dshcf-repo:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .dshcf-update-dot{position:absolute;top:2px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-brand-primary);pointer-events:none}
-.dshcf-update{color:var(--dsw-alias-brand-primary);text-decoration:underline;text-underline-offset:2px;border-radius:3px}
-.dshcf-update:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dshcf-update-button{padding:1px 6px;border:1px solid var(--dsw-alias-brand-primary);border-radius:999px;background:transparent;color:var(--dsw-alias-brand-primary);font:inherit;font-size:10px;line-height:15px;cursor:pointer}
+@media (hover:hover){.dshcf-update-button:hover:not(:disabled){background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent)}}
+.dshcf-update-button:focus-visible{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
+.dshcf-update-button:disabled{opacity:.6;cursor:default}
 .dshcf-status{padding:5px 12px 0;color:var(--dsw-alias-label-secondary);font-size:10px;line-height:15px;overflow-wrap:anywhere}
 .dshcf-status-warn{color:var(--dsw-alias-state-warn-primary)}
 `
@@ -135,8 +137,14 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       'hint.localOnly': 'Full-history search is unavailable here, so loaded rows only are searched.',
       'repo.open': 'Open ZERO4OREZ/dsh-CtrlF-CmdF on GitHub',
       'update.badge': 'Update available',
-      'update.available': 'Update {version} available',
-      'update.hint': 'Open the release page, then update your clone',
+      'update.hint': 'Update this plugin with git pull',
+      'update.button': 'Update',
+      'update.buttonBusy': 'Updating…',
+      'update.notClone': 'This install is not a git clone. Reinstall from the release.',
+      'update.upToDate': 'Already up to date.',
+      'update.failed': 'Update failed. Open the repository for instructions.',
+      'update.reloading': 'Updated to {version} — reloading…',
+      'update.restart': 'Updated to {version} — restart DSH to activate.',
       'empty.recents': 'Recent searches',
       'empty.clear': 'Clear',
       'a11y.clearHistory': 'Clear recent searches',
@@ -179,8 +187,14 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       'hint.localOnly': '完整历史搜索暂不可用，这里只搜索已载入的内容。',
       'repo.open': '在 GitHub 打开 ZERO4OREZ/dsh-CtrlF-CmdF',
       'update.badge': '有新版本',
-      'update.available': '新版本 {version} 可用',
-      'update.hint': '打开发布页，然后更新你的克隆',
+      'update.hint': '通过 git pull 更新插件',
+      'update.button': '更新',
+      'update.buttonBusy': '更新中…',
+      'update.notClone': '当前安装不是 git 克隆，请从 Release 重新安装。',
+      'update.upToDate': '已是最新版本。',
+      'update.failed': '更新失败，请打开仓库查看说明。',
+      'update.reloading': '已更新到 {version}，正在刷新…',
+      'update.restart': '已更新到 {version}，重启 DSH 后生效。',
       'empty.recents': '最近搜索',
       'empty.clear': '清除',
       'a11y.clearHistory': '清除最近搜索',
@@ -522,6 +536,8 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       const [history, setHistory] = React.useState(() => readHistory(sessionId))
       const [notice, setNotice] = React.useState(null)
       const [update, setUpdate] = React.useState(null)
+      const [updating, setUpdating] = React.useState(false)
+      const [updateMessage, setUpdateMessage] = React.useState(null)
       const [pending, setPending] = React.useState(null)
       const [host, setHost] = React.useState(INITIAL_HOST_STATE)
       const [debounced, setDebounced] = React.useState('')
@@ -556,23 +572,6 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         setHistory(readHistory(sessionId))
         jumpToken.current += 1
       }, [sessionId])
-
-      React.useEffect(() => {
-        let cancelled = false
-        let optedOut = false
-        try { optedOut = localStorage.getItem(UPDATE_OPT_OUT_KEY) === 'off' } catch {}
-        if (optedOut) return undefined
-        fetch(UPDATE_ROUTE, { headers: { accept: 'application/json' } })
-          .then(response => (response.ok ? response.json() : null))
-          .then(payload => {
-            if (cancelled || payload === null || typeof payload !== 'object') return
-            if (payload.available !== true) return
-            if (typeof payload.latest !== 'string' || typeof payload.url !== 'string') return
-            setUpdate({ latest: payload.latest, url: payload.url })
-          })
-          .catch(() => {})
-        return () => { cancelled = true }
-      }, [])
 
       const documents = React.useMemo(() => {
         if (!open || !chatAvailable || query.trim() === '') return []
@@ -684,6 +683,28 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       // query; do not carry a selection across that replacement.
       React.useEffect(() => { setSelected(0) }, [showHost])
 
+      const refreshUpdate = React.useCallback(() => {
+        let optedOut = false
+        try { optedOut = localStorage.getItem(UPDATE_OPT_OUT_KEY) === 'off' } catch {}
+        if (optedOut) {
+          setUpdate(null)
+          return
+        }
+        fetch(UPDATE_ROUTE, { headers: { accept: 'application/json' } })
+          .then(response => (response.ok ? response.json() : null))
+          .then(payload => {
+            if (payload === null || typeof payload !== 'object') return
+            if (payload.available === true
+              && typeof payload.latest === 'string'
+              && typeof payload.url === 'string') {
+              setUpdate({ latest: payload.latest, url: payload.url })
+            } else {
+              setUpdate(null)
+            }
+          })
+          .catch(() => {})
+      }, [])
+
       const remember = React.useCallback(value => {
         const trimmedValue = value.trim()
         if (trimmedValue === '') return
@@ -701,9 +722,58 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         setSelected(0)
         setDebounced('')
         setNotice(null)
+        setUpdateMessage(null)
         setPending(null)
         setHost(INITIAL_HOST_STATE)
-      }, [])
+        refreshUpdate()
+      }, [refreshUpdate])
+
+      const requestUpdate = () => {
+        if (updating || update === null) return
+        setUpdating(true)
+        setUpdateMessage(null)
+        setNotice(null)
+        fetch('api/conversationFind.applyUpdate', {
+          method: 'POST',
+          headers: { accept: 'application/json' },
+        })
+          .then(async response => {
+            let payload = null
+            try { payload = await response.json() } catch {}
+            if (!response.ok || payload === null || payload.updated !== true) {
+              const reason = payload !== null && typeof payload.reason === 'string' ? payload.reason : null
+              setUpdateMessage({
+                text: reason === 'not-a-clone'
+                  ? tr('update.notClone')
+                  : reason === 'up-to-date'
+                    ? tr('update.upToDate')
+                    : tr('update.failed'),
+                warn: true,
+              })
+              setUpdating(false)
+              return
+            }
+            const version = typeof payload.version === 'string' ? payload.version : update.latest
+            const reloading = payload.reloading === true
+            setUpdate(null)
+            setUpdating(false)
+            setUpdateMessage({
+              text: reloading
+                ? tr('update.reloading', { version })
+                : tr('update.restart', { version }),
+              warn: !reloading,
+            })
+            if (reloading) {
+              setTimeout(() => {
+                try { window.location.reload() } catch {}
+              }, 2500)
+            }
+          })
+          .catch(() => {
+            setUpdateMessage({ text: tr('update.failed'), warn: true })
+            setUpdating(false)
+          })
+      }
 
       const closeFind = React.useCallback((restoreFocus = true) => {
         remember(query)
@@ -896,14 +966,9 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       } else if (hostLocalOnly) {
         statusNote = tr('hint.localOnly')
         statusWarn = true
-      } else if (hasUpdate) {
-        statusNote = h('a', {
-          className: 'dshcf-update',
-          href: update.url,
-          target: '_blank',
-          rel: 'noopener noreferrer',
-          title: tr('update.hint'),
-        }, tr('update.available', { version: update.latest }))
+      } else if (updateMessage !== null) {
+        statusNote = updateMessage.text
+        statusWarn = updateMessage.warn
       } else if (showHost && host.hasMore) {
         statusNote = tr('results.more')
       } else if (!showHost && localResult !== null && localHits.length < localResult.total) {
@@ -1071,6 +1136,16 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
             ]
           : null,
         h('span', { key: 'spacer', className: 'dshcf-spacer' }),
+        hasUpdate
+          ? h('button', {
+              key: 'update',
+              type: 'button',
+              className: 'dshcf-update-button',
+              disabled: updating,
+              title: tr('update.hint'),
+              onClick: requestUpdate,
+            }, updating ? tr('update.buttonBusy') : tr('update.button'))
+          : null,
         h('a', {
           key: 'repo',
           className: 'dshcf-repo',

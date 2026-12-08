@@ -1,7 +1,7 @@
 {
   "name": "@local/conversation-find",
   "description": "Find keywords across the whole conversation with ⌘F / Ctrl+F; older matches page history in and jump to their row.",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "license": "MIT",
   "author": "ZERO4OREZ",
   "repository": {

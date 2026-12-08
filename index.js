@@ -7,7 +7,9 @@
  * The Client half owns rendering, history paging (`loadThrough`) and jumping.
  */
 
-import { readFileSync } from 'node:fs'
+import { execFile } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const inject = ['connection']
@@ -15,12 +17,16 @@ export const inject = ['connection']
 /** Absolute route below `/api`; the browser addresses its document-relative form. */
 const SEARCH_PATH = '/api/conversationFind.search'
 const UPDATE_PATH = '/api/conversationFind.update'
+const APPLY_PATH = '/api/conversationFind.applyUpdate'
 
 /** Public release feed; the update check sends no conversation data or credentials. */
 const RELEASES_API = 'https://api.github.com/repos/ZERO4OREZ/dsh-CtrlF-CmdF/releases/latest'
-const UPDATE_TTL_MS = 6 * 60 * 60 * 1000
-const UPDATE_RETRY_MS = 30 * 60 * 1000
+const UPDATE_TTL_MS = 60 * 1000
+const UPDATE_RETRY_MS = 5 * 60 * 1000
 const UPDATE_TIMEOUT_MS = 5000
+const GIT_TIMEOUT_MS = 30000
+/** This Host module's package root; one-click updates pull only in this clone. */
+const PACKAGE_DIR = dirname(fileURLToPath(import.meta.url))
 
 /** Installed bundle version from the package manifest beside this Host module. */
 const PLUGIN_VERSION = readVersion()
@@ -54,6 +60,12 @@ export function apply(ctx) {
     methods: ['GET'],
     requestBody: 'buffered',
     fetch: () => updateResponse(updateCache),
+  })
+  ctx.connection.fetch.register({
+    path: APPLY_PATH,
+    methods: ['POST'],
+    requestBody: 'buffered',
+    fetch: () => applyUpdate(ctx, updateCache),
   })
   // Open and reconcile the isolated index before the first find bar use.
   // Failures are silent: the next explicit search retries the observation.
@@ -228,6 +240,62 @@ function delay(milliseconds) {
  */
 function isVisibleHit(hit) {
   return hit.surface === 'current' && !SKIP_EVENT_TYPES.has(hit.type)
+}
+
+/**
+ * Apply the available update with one fixed, local `git pull` and ask HMR to
+ * recompose the profile. The browser only reaches this exact owner route, and
+ * the button is the sole caller; no background update runs.
+ * @param {any} ctx
+ * @param {{ checkedAt: number, failedAt: number, latest: string | null, url: string | null }} cache
+ * @returns {Promise<Response>}
+ */
+async function applyUpdate(ctx, cache) {
+  if (PLUGIN_VERSION === null || cache.latest === null
+    || compareVersions(cache.latest, PLUGIN_VERSION) <= 0) {
+    return json(200, { updated: false, reason: 'up-to-date' })
+  }
+  if (!existsSync(join(PACKAGE_DIR, '.git'))) {
+    return json(409, { updated: false, reason: 'not-a-clone' })
+  }
+  try {
+    await gitPull()
+  } catch {
+    return json(502, { updated: false, reason: 'git-failed' })
+  }
+  const version = readVersion() ?? PLUGIN_VERSION
+  if (compareVersions(version, PLUGIN_VERSION) <= 0) {
+    return json(200, { updated: false, reason: 'up-to-date' })
+  }
+  const hmr = ctx.get('hmr')
+  if (hmr !== undefined) {
+    // Let this response reach the browser before the plugin generation changes.
+    setTimeout(() => {
+      try {
+        void hmr.runExclusive(() => hmr.reconcileProfile()).catch(() => {})
+      } catch {}
+    }, 1200)
+  }
+  return json(200, { updated: true, version, reloading: hmr !== undefined })
+}
+
+/**
+ * Run `git pull --ff-only` only in this package's clone. No shell, no user
+ * arguments, no credential prompt, and a hard timeout.
+ * @returns {Promise<void>}
+ */
+function gitPull() {
+  return new Promise((resolve, reject) => {
+    execFile('git', ['-C', PACKAGE_DIR, 'pull', '--ff-only'], {
+      timeout: GIT_TIMEOUT_MS,
+      maxBuffer: 1024 * 1024,
+      windowsHide: true,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    }, error => {
+      if (error !== null) reject(error)
+      else resolve()
+    })
+  })
 }
 
 /**
