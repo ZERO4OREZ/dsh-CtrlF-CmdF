@@ -12,6 +12,8 @@ window.__ModuleLoader__.load({
     const NODE_TEXT_LIMIT = 6000
     const IS_MAC = /mac/i.test(navigator.platform)
     /** Document-relative exact route registered by this bundle's Host half. */
+    /** Plugin context captured in apply(), used to resolve the live sessions service lazily. */
+    let pluginContext
     const REPOSITORY_URL = 'https://github.com/ZERO4OREZ/dsh-CtrlF-CmdF'
     const REPOSITORY_LABEL = 'ZERO4OREZ/dsh-CtrlF-CmdF'
     const UPDATE_ROUTE = 'api/conversationFind.update'
@@ -155,6 +157,7 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       'a11y.close': 'Close find',
       'notice.hidden': 'That row is not visible right now. Expand a folded section or open the Chat view, then search again.',
       'notice.loadFailed': "Couldn't load that part of the history. Try again.",
+      'jump.done': 'Located the match',
       'kind.you': 'You',
       'kind.assistant': 'Assistant',
       'kind.tool': 'Tool',
@@ -205,6 +208,7 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       'a11y.close': '关闭查找',
       'notice.hidden': '这一行当前不可见。展开折叠部分或打开 Chat 视图后，再搜索一次。',
       'notice.loadFailed': '无法载入这段历史，请重试。',
+      'jump.done': '已定位到命中',
       'kind.you': '你',
       'kind.assistant': '助手',
       'kind.tool': '工具',
@@ -448,6 +452,22 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
     }
 
     /**
+     * Page the Chat window until it covers a host-search event seq.
+     * Resolves the sessions service lazily so activation timing cannot leave it undefined.
+     * @param {string} sessionId
+     * @param {number} seq
+     * @returns {Promise<void>}
+     */
+    function loadThroughHistory(sessionId, seq) {
+      const sessions = pluginContext?.get?.('sessions')
+      const binding = sessions?.binding?.(sessionId)
+      if (binding === undefined || binding.session === undefined) {
+        return Promise.reject(new Error('session binding unavailable'))
+      }
+      return binding.session.loadThrough(seq)
+    }
+
+    /**
      * Resolve one event seq to the Chat row that best represents it.
      * @param {any} snapshot
      * @param {number} seq
@@ -526,7 +546,7 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
      * @param {any} props
      */
     function ConversationFind(props) {
-      const { sessionId, useChat, t, loadThroughHistory } = props
+      const { sessionId, useChat, t } = props
       const tr = typeof t === 'function' ? t : key => key
       const chatAvailable = typeof useChat === 'function'
 
@@ -538,6 +558,7 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       const [update, setUpdate] = React.useState(null)
       const [updating, setUpdating] = React.useState(false)
       const [updateMessage, setUpdateMessage] = React.useState(null)
+      const [jumpNote, setJumpNote] = React.useState(null)
       const [pending, setPending] = React.useState(null)
       const [host, setHost] = React.useState(INITIAL_HOST_STATE)
       const [debounced, setDebounced] = React.useState('')
@@ -560,6 +581,7 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
       const listRef = React.useRef(null)
       /** Invalidate in-flight history jumps when the bar closes or the Session changes. */
       const jumpToken = React.useRef(0)
+      const jumpNoteTimer = React.useRef(0)
 
       React.useEffect(() => {
         setOpen(false)
@@ -567,10 +589,12 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         setSelected(0)
         setNotice(null)
         setPending(null)
+        setJumpNote(null)
         setHost(INITIAL_HOST_STATE)
         setDebounced('')
         setHistory(readHistory(sessionId))
         jumpToken.current += 1
+        clearTimeout(jumpNoteTimer.current)
       }, [sessionId])
 
       const documents = React.useMemo(() => {
@@ -724,7 +748,9 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         setNotice(null)
         setUpdateMessage(null)
         setPending(null)
+        setJumpNote(null)
         setHost(INITIAL_HOST_STATE)
+        clearTimeout(jumpNoteTimer.current)
         refreshUpdate()
       }, [refreshUpdate])
 
@@ -783,6 +809,8 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         setQuery('')
         setDebounced('')
         setNotice(null)
+        setJumpNote(null)
+        clearTimeout(jumpNoteTimer.current)
         setOpen(false)
         if (restoreFocus) triggerRef.current?.focus?.()
       }, [query, remember])
@@ -806,6 +834,26 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         } catch {}
       }
 
+      const reveal = element => {
+        // Move the row, then re-assert on Chat's own scrollport if its follow
+        // controller (or a nested group scroll) kept the row out of view.
+        element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        const port = element.closest('[data-conversation-scroll]')
+          ?? document.querySelector('[data-conversation-scroll]')
+        if (port === null || port === undefined || typeof port.scrollTo !== 'function') return
+        const row = element.getBoundingClientRect()
+        const box = port.getBoundingClientRect()
+        if (row.top >= box.top && row.bottom <= box.bottom) return
+        const target = port.scrollTop + row.top - box.top - (port.clientHeight - row.height) / 2
+        port.scrollTo({ top: Math.max(0, target), behavior: 'smooth' })
+      }
+
+      const announceJump = () => {
+        setJumpNote(tr('jump.done'))
+        clearTimeout(jumpNoteTimer.current)
+        jumpNoteTimer.current = setTimeout(() => setJumpNote(null), 1800)
+      }
+
       const jumpToKey = key => {
         setNotice(null)
         const element = findNodeElement(key)
@@ -813,8 +861,9 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
           setNotice(tr('notice.hidden'))
           return
         }
-        element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+        reveal(element)
         flash(element)
+        announceJump()
       }
 
       const jumpToSeq = seq => {
@@ -856,6 +905,8 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         jumpToken.current += 1
         setPending(null)
         setNotice(null)
+        setJumpNote(null)
+        clearTimeout(jumpNoteTimer.current)
         setQuery(value)
       }
 
@@ -938,7 +989,7 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
             return
           }
         }
-        if (pending.attempts >= 10) {
+        if (pending.attempts >= 20) {
           setPending(null)
           setNotice(tr('notice.hidden'))
           return
@@ -947,11 +998,14 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
           setPending(current => (current !== null && current.token === pending.token
             ? { ...current, attempts: current.attempts + 1 }
             : current))
-        }, 200)
+        }, 250)
         return () => clearTimeout(timer)
       }, [pending, chat, tr])
 
-      React.useEffect(() => () => { jumpToken.current += 1 }, [])
+      React.useEffect(() => () => {
+        jumpToken.current += 1
+        clearTimeout(jumpNoteTimer.current)
+      }, [])
 
       const hasUpdate = update !== null
       let statusNote = null
@@ -961,6 +1015,8 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         statusWarn = true
       } else if (pending !== null) {
         statusNote = tr('hint.loading')
+      } else if (jumpNote !== null) {
+        statusNote = jumpNote
       } else if (host.status === 'loading' && host.slow === true && host.query === trimmed) {
         statusNote = tr('hint.preparing')
       } else if (hostLocalOnly) {
@@ -1173,19 +1229,13 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
 
     /** @param {any} ctx */
     function apply(ctx) {
+      pluginContext = ctx
       ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'conversation-find: dictionaries')
-      const sessions = ctx.get('sessions')
-      const loadThroughHistory = (sessionId, seq) => {
-        const binding = sessions?.binding?.(sessionId)
-        if (binding === undefined) return Promise.reject(new Error('session binding unavailable'))
-        return binding.session.loadThrough(seq)
-      }
       ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
         name: 'conversation.session.header.utilities',
         id: 'conversation-find',
         order: 6,
         locale: NS,
-        inject: () => ({ loadThroughHistory }),
       }, ConversationFind))
     }
 
