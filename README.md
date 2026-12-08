@@ -67,7 +67,7 @@ To update manually, run `git -C <your clone> pull` and reload DSH.
 
 - Whole-Session search covers user messages, assistant replies and reasoning, tool calls and results, commands, injected context, turn notices, todos, errors, and compaction summaries. System prompts and replaced/shadowed events are excluded.
 - Results are ranked by the full-text index and capped at 40 with a "more matches" note; refine the query to narrow them. The first full-text search in a process may take up to a minute while the isolated index builds; the bar reports this.
-- Host hits inside a collapsed section are listed; expand that section and search again to make them jumpable.
+- When a host hit sits inside a collapsed process group, the find bar expands that group before scrolling to the row.
 - Jumping only scrolls the Chat view. When another View is active, the transcript is not on screen and the bar reports that the row is not visible.
 - The local fallback reads at most 6,000 characters per row and skips identity, accounting, and image fields.
 - Search history is local to this browser and Session; it is not synchronized anywhere.

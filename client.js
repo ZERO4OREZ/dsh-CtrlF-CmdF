@@ -854,16 +854,54 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         jumpNoteTimer.current = setTimeout(() => setJumpNote(null), 1800)
       }
 
+      /**
+       * Locate a keyed row, expanding any collapsed process groups around it.
+       * Completed tool/process rows are folded by default, so a direct
+       * `scrollIntoView` would target a clipped row without this step.
+       * @param {string} key
+       */
       const jumpToKey = key => {
         setNotice(null)
-        const element = findNodeElement(key)
-        if (element === null || !isRendered(element)) {
-          setNotice(tr('notice.hidden'))
-          return
+        const token = jumpToken.current
+        const attempt = remaining => {
+          if (jumpToken.current !== token) return
+          const element = findNodeElement(key)
+          if (element === null) {
+            setNotice(tr('notice.hidden'))
+            return
+          }
+          const groups = []
+          let node = element.parentElement
+          while (node !== null) {
+            if (node.hasAttribute('data-chat-group-key')) groups.push(node)
+            node = node.parentElement
+          }
+          // Outer groups first, so nested collapsed groups become reachable.
+          let opened = false
+          for (const group of groups.reverse()) {
+            const header = group.querySelector('button[data-process-activity][aria-expanded="false"]')
+            if (header instanceof HTMLElement) {
+              header.click()
+              opened = true
+            }
+          }
+          if (opened) {
+            if (remaining <= 0) {
+              setNotice(tr('notice.hidden'))
+              return
+            }
+            setTimeout(() => attempt(remaining - 1), 400)
+            return
+          }
+          if (!isRendered(element)) {
+            setNotice(tr('notice.hidden'))
+            return
+          }
+          reveal(element)
+          flash(element)
+          announceJump()
         }
-        reveal(element)
-        flash(element)
-        announceJump()
+        attempt(4)
       }
 
       const jumpToSeq = seq => {
@@ -982,10 +1020,9 @@ const HISTORY_LOAD_TIMEOUT_MS = 20000
         const key = findNearestLoadedKey(chat, pending.seq)
         if (key !== null) {
           const element = findNodeElement(key)
-          if (element !== null && isRendered(element)) {
-            element.scrollIntoView({ block: 'center', behavior: 'smooth' })
-            flash(element)
+          if (element !== null) {
             setPending(current => (current !== null && current.token === pending.token ? null : current))
+            jumpToKey(key)
             return
           }
         }
